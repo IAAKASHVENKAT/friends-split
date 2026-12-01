@@ -72,3 +72,11 @@ dialog::backdrop { background:#0007; }
   table { font-size:.72rem; }
   th, td { padding:8px 2px; }
 }
+
+/* Filters and net balance */
+h3 { font-size:.98rem; margin:14px 0 6px; }
+.head.sub { margin-top:14px; }
+.head.sub h3 { margin:0; }
+select:disabled { opacity:.55; }
+td.plus { color:var(--accent); font-weight:700; }
+td.minus { color:var(--bad); font-weight:700; }
