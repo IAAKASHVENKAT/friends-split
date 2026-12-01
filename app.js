@@ -362,7 +362,6 @@ function renderSettle() {
 
   const items = all.filter((s) => debtMatches(s, filter)).map((s) => {
     const parts = [`owes ${money(s.owes)}`, `minus owed back ${money(s.owedBack)}`];
-    if (s.paid) parts.push(`${s.paid > 0 ? "minus" : "plus"} paybacks ${money(Math.abs(s.paid))}`);
     return el("li", {},
       el("div", {},
         el("b", { textContent: `${nameOf(s.from)} → ${nameOf(s.to)}` }),
