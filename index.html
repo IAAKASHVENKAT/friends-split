@@ -81,6 +81,11 @@
 
     <section id="page-history" class="page card" hidden>
       <div class="head"><h2>History</h2><button id="export" type="button" class="ghost">Download CSV</button></div>
+      <div class="two">
+        <label>Person <select id="h-person"></select></label>
+        <label>Show <select id="h-view"></select></label>
+      </div>
+      <div id="h-total" class="preview"></div>
       <ul id="history" class="list"></ul>
     </section>
 
@@ -92,6 +97,14 @@
 
     <section id="page-settle" class="page card" hidden>
       <div class="head"><h2>Settle up</h2><button id="new-payment" type="button" class="ghost">Record a payment</button></div>
+      <div class="two">
+        <label>Person <select id="s-person"></select></label>
+        <label>Show <select id="s-view"></select></label>
+      </div>
+      <h3>Net balance</h3>
+      <p class="hint">Plus means the person will get money. Minus means they have to pay.</p>
+      <div class="scroll"><table id="net"></table></div>
+      <div class="head sub"><h3>Pending payments</h3><button id="s-export" type="button" class="ghost">Download CSV</button></div>
       <ul id="settle" class="list"></ul>
     </section>
   </main>
