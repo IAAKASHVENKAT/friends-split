@@ -1,0 +1,18 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Only someone who knows the long group id (from your shared link) can reach its entries.
+    // There is no rule on /groups itself, so nobody can list the group ids.
+    match /groups/{groupId}/entries/{entryId} {
+      allow read, delete: if groupId.size() >= 20;
+      allow create, update: if groupId.size() >= 20
+        && request.resource.data.type in ['expense', 'payment']
+        && request.resource.data.amount is int
+        && request.resource.data.amount > 0
+        && request.resource.data.amount <= 1000000000
+        && request.resource.data.date is string
+        && request.resource.data.title is string
+        && request.resource.data.title.size() <= 80;
+    }
+  }
+}

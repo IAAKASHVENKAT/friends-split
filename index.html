@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Friends Split</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header>
+    <div class="bar">
+      <h1>Friends Split</h1>
+      <span id="status" class="status">Loading…</span>
+      <button id="share" type="button" class="ghost" hidden>Copy link</button>
+    </div>
+    <nav id="tabs" hidden>
+      <a href="#add">Add</a>
+      <a href="#history">History</a>
+      <a href="#matrix">Matrix</a>
+      <a href="#settle">Settle up</a>
+    </nav>
+  </header>
+
+  <main>
+    <div id="banner" class="banner" hidden></div>
+
+    <section id="welcome" class="card" hidden>
+      <h2>Open your group link</h2>
+      <p>If a friend already made the group, open the <b>full link</b> they sent you.</p>
+      <p>Setting it up for the first time? Create the group <b>once</b>, then share that link.</p>
+      <button id="create-group" type="button">Create new group</button>
+    </section>
+
+    <section id="page-add" class="page card" hidden>
+      <h2 id="form-title">Add a transaction</h2>
+      <form id="expense-form">
+        <label>Where / what
+          <input id="f-title" required maxlength="80" placeholder="e.g. Taj Hotel" autocomplete="off">
+        </label>
+        <div class="two">
+          <label>Amount (₹)
+            <input id="f-amount" type="number" inputmode="decimal" min="0.01" max="10000000" step="0.01" required>
+          </label>
+          <label>Date
+            <input id="f-date" type="date" required>
+          </label>
+        </div>
+        <label>Paid by <select id="f-paidby"></select></label>
+
+        <fieldset>
+          <legend>Split details</legend>
+          <div class="options">
+            <label><input type="radio" name="split" value="include" checked>
+              <span><b>Equal, payer included</b><small>₹200 among 4 = ₹50 each</small></span></label>
+            <label><input type="radio" name="split" value="exclude">
+              <span><b>Equal, payer excluded</b><small>₹200 among the other 3 = ₹66.67 each</small></span></label>
+            <label><input type="radio" name="split" value="custom">
+              <span><b>Custom amounts</b><small>You choose who pays whom, and how much</small></span></label>
+          </div>
+        </fieldset>
+
+        <fieldset id="who-box">
+          <legend>Who all</legend>
+          <div id="who" class="chips"></div>
+        </fieldset>
+
+        <fieldset id="custom-box" hidden>
+          <legend>Who pays whom</legend>
+          <div id="custom-rows"></div>
+          <button id="add-row" type="button" class="ghost">+ Add row</button>
+        </fieldset>
+
+        <div id="preview" class="preview" aria-live="polite"></div>
+        <div class="actions">
+          <button id="save" type="submit">Save</button>
+          <button id="cancel-edit" type="button" class="ghost" hidden>Cancel</button>
+        </div>
+      </form>
+    </section>
+
+    <section id="page-history" class="page card" hidden>
+      <div class="head"><h2>History</h2><button id="export" type="button" class="ghost">Download CSV</button></div>
+      <ul id="history" class="list"></ul>
+    </section>
+
+    <section id="page-matrix" class="page card" hidden>
+      <h2>Matrix</h2>
+      <p class="hint">Read across: the <b>row</b> person owes the <b>column</b> person. Totals from expenses only; paybacks are subtracted in Settle up.</p>
+      <div class="scroll"><table id="matrix"></table></div>
+    </section>
+
+    <section id="page-settle" class="page card" hidden>
+      <div class="head"><h2>Settle up</h2><button id="new-payment" type="button" class="ghost">Record a payment</button></div>
+      <ul id="settle" class="list"></ul>
+    </section>
+  </main>
+
+  <dialog id="pay-dialog">
+    <form id="pay-form">
+      <h2 id="pay-title">Record a payment</h2>
+      <div class="two">
+        <label>From <select id="p-from"></select></label>
+        <label>To <select id="p-to"></select></label>
+      </div>
+      <div class="two">
+        <label>Amount paid (₹)
+          <input id="p-amount" type="number" inputmode="decimal" min="0.01" max="10000000" step="0.01" required>
+        </label>
+        <label>Date <input id="p-date" type="date" required></label>
+      </div>
+      <label>Note (optional) <input id="p-note" maxlength="80" placeholder="e.g. GPay"></label>
+      <p id="pay-error" class="error" hidden></p>
+      <div class="actions">
+        <button type="submit">Save payment</button>
+        <button id="pay-cancel" type="button" class="ghost">Cancel</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" role="status" hidden></div>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
