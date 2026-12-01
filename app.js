@@ -239,33 +239,87 @@ const sorted = () =>
 
 const emptyItem = (text) => el("li", { className: "empty", textContent: loaded ? text : "Loading…" });
 
+/* ----- Filters (used by History and Settle up) ----- */
+function setupFilter(prefix, render) {
+  const person = $(prefix + "-person");
+  const view = $(prefix + "-view");
+  person.replaceChildren(new Option("Everyone", ""), ...PEOPLE.map((p) => new Option(p.name, p.id)));
+  const refreshViews = () => {
+    const name = person.value ? nameOf(person.value) : "";
+    const chosen = view.value;
+    view.replaceChildren(
+      new Option(name ? `All of ${name}'s` : "All", "all"),
+      ...(name ? [new Option(`Should be paid to ${name}`, "receive"),
+                  new Option(`${name} has to pay`, "pay")] : []));
+    view.value = name && chosen ? chosen : "all";
+    view.disabled = !name;
+  };
+  refreshViews();
+  person.onchange = () => { refreshViews(); render(); };
+  view.onchange = render;
+}
+const filterOf = (prefix) => ({ who: $(prefix + "-person").value, view: $(prefix + "-view").value });
+
+// Does a "from owes to" line match the filter?
+const debtMatches = (d, { who, view }) =>
+  !who ||
+  (view === "receive" ? d.to === who :
+   view === "pay" ? d.from === who :
+   d.from === who || d.to === who);
+
+const involves = (e, who) =>
+  (e.type === "payment"
+    ? [e.from, e.to]
+    : [e.paidBy, ...(e.people || []), ...expenseDebts(e).flatMap((d) => [d.from, d.to])]
+  ).includes(who);
+
+/* ----- History ----- */
 function renderHistory() {
-  const items = sorted().map((e) => {
+  const filter = filterOf("h");
+  const { who, view } = filter;
+  const oneSide = view !== "all"; // "should be paid to" or "has to pay"
+  let total = 0;
+  const items = [];
+
+  for (const e of sorted()) {
     const isPay = e.type === "payment";
+    let debts = isPay ? [] : expenseDebts(e);
+    if (oneSide) {
+      debts = debts.filter((d) => debtMatches(d, filter));
+      if (!debts.length) continue;
+    } else if (who && !involves(e, who)) continue;
+
+    const share = debts.reduce((sum, d) => sum + d.amount, 0);
+    total += share;
     const heading = isPay ? `${nameOf(e.from)} paid ${nameOf(e.to)}` : e.title;
     const detail = isPay
       ? [e.date, e.title].filter(Boolean).join(" · ")
-      : `${e.date} · ${nameOf(e.paidBy)} paid · ${SPLIT_LABEL[e.split]}`;
-    const debts = isPay ? "" :
-      expenseDebts(e).map((d) => `${nameOf(d.from)} → ${nameOf(d.to)} ${money(d.amount)}`).join(", ");
-    return el("li", {},
+      : `${e.date} · ${nameOf(e.paidBy)} paid · ${SPLIT_LABEL[e.split]}` +
+        (oneSide ? ` · bill ${money(e.amount)}` : "");
+    items.push(el("li", {},
       el("div", {},
         el("b", { textContent: heading }),
         isPay ? el("span", { className: "tag", textContent: "Payback" }) : "",
         el("small", { textContent: detail }),
-        el("small", { textContent: debts })),
+        el("small", { textContent:
+          debts.map((d) => `${nameOf(d.from)} → ${nameOf(d.to)} ${money(d.amount)}`).join(", ") })),
       el("div", { className: "side" },
-        el("b", { textContent: money(e.amount) }),
+        el("b", { textContent: money(oneSide ? share : e.amount) }),
         button("Edit", () => (isPay ? openPayment(e) : editExpense(e))),
         button("Delete", () => {
           if (!confirm(`Delete "${heading}" (${money(e.amount)}) for everyone?`)) return;
           if (editingId === e.id) resetForm();
           save(store.remove(e.id), "Deleted");
-        }, "ghost small danger")));
-  });
-  $("history").replaceChildren(...(items.length ? items : [emptyItem("No transactions yet.")]));
+        }, "ghost small danger"))));
+  }
+
+  $("h-total").textContent = !oneSide || !loaded ? "" :
+    (view === "receive" ? `Total to be paid to ${nameOf(who)}: ` : `Total ${nameOf(who)} has to pay: `) +
+    `${money(total)} (from expenses, before paybacks. See Settle up for what is still pending.)`;
+  $("history").replaceChildren(...(items.length ? items : [emptyItem("No matching transactions.")]));
 }
 
+/* ----- Matrix ----- */
 function renderMatrix() {
   const { owed } = buildMatrices(entries, IDS);
   const head = el("tr", {}, el("th", { textContent: "owes ↓ to →" }),
@@ -281,8 +335,32 @@ function renderMatrix() {
   $("matrix").replaceChildren(head, ...rows);
 }
 
+/* ----- Settle up ----- */
+// For each person: pending amount to get, pending amount to pay, and the difference.
+function netBalances(list, who) {
+  return PEOPLE.filter((p) => !who || p.id === who).map((p) => {
+    const sum = (side) => list.filter((s) => s[side] === p.id).reduce((t, s) => t + s.amount, 0);
+    const gets = sum("to");
+    const pays = sum("from");
+    return { id: p.id, name: p.name, gets, pays, net: gets - pays };
+  });
+}
+const signed = (paise) => (paise > 0 ? "+" : paise < 0 ? "−" : "") + money(Math.abs(paise));
+
 function renderSettle() {
-  const items = settlements(entries, IDS).map((s) => {
+  const filter = filterOf("s");
+  const all = settlements(entries, IDS);
+
+  const head = el("tr", {},
+    ...["Person", "To get", "To pay", "Net"].map((t) => el("th", { textContent: t })));
+  const rows = netBalances(all, filter.who).map((n) => el("tr", {},
+    el("th", { textContent: n.name }),
+    el("td", { textContent: money(n.gets) }),
+    el("td", { textContent: money(n.pays) }),
+    el("td", { textContent: signed(n.net), className: n.net > 0 ? "plus" : n.net < 0 ? "minus" : "zero" })));
+  $("net").replaceChildren(head, ...rows);
+
+  const items = all.filter((s) => debtMatches(s, filter)).map((s) => {
     const parts = [`owes ${money(s.owes)}`, `minus owed back ${money(s.owedBack)}`];
     if (s.paid) parts.push(`${s.paid > 0 ? "minus" : "plus"} paybacks ${money(Math.abs(s.paid))}`);
     return el("li", {},
@@ -293,29 +371,58 @@ function renderSettle() {
         el("b", { textContent: money(s.amount) }),
         button("Mark paid", () => openPayment({ from: s.from, to: s.to, amount: s.amount }), "small")));
   });
-  $("settle").replaceChildren(...(items.length ? items : [emptyItem("All settled. Nobody owes anything.")]));
+  $("settle").replaceChildren(...(items.length ? items : [emptyItem("Nothing pending here.")]));
 }
 
-function exportCsv() {
+/* ----- CSV downloads ----- */
+function downloadCsv(filename, rows) {
   const cell = (value) => {
     let s = String(value ?? "");
-    if (/^[=+\-@]/.test(s)) s = "'" + s; // stop spreadsheet formula tricks
+    // stop spreadsheet formula tricks, but leave negative numbers as numbers
+    if (/^[=+\-@]/.test(s) && isNaN(s)) s = "'" + s;
     return `"${s.replaceAll('"', '""')}"`;
   };
-  const rows = [["date", "type", "what", "amount", "paid by", "split", "who owes whom"]];
-  for (const e of sorted()) {
-    const pay = e.type === "payment";
-    rows.push([e.date, e.type, e.title, (e.amount / 100).toFixed(2), nameOf(pay ? e.from : e.paidBy),
-      pay ? "" : SPLIT_LABEL[e.split],
-      (pay ? [{ from: e.from, to: e.to, amount: e.amount }] : expenseDebts(e))
-        .map((d) => `${nameOf(d.from)} ${pay ? "paid" : "owes"} ${nameOf(d.to)} ${(d.amount / 100).toFixed(2)}`)
-        .join("; ")]);
-  }
-  const blob = new Blob(["\ufeff" + rows.map((r) => r.map(cell).join(",")).join("\n")], { type: "text/csv" });
-  const a = el("a", { href: URL.createObjectURL(blob), download: `split-${today()}.csv` });
+  const blob = new Blob(["﻿" + rows.map((r) => r.map(cell).join(",")).join("\n")], { type: "text/csv" });
+  const a = el("a", { href: URL.createObjectURL(blob), download: filename });
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
+const rupees = (paise) => (paise / 100).toFixed(2);
+
+// History page button: full backup of every transaction
+function exportCsv() {
+  const rows = [["date", "type", "what", "amount", "paid by", "split", "who owes whom"]];
+  for (const e of sorted()) {
+    const pay = e.type === "payment";
+    rows.push([e.date, e.type, e.title, rupees(e.amount), nameOf(pay ? e.from : e.paidBy),
+      pay ? "" : SPLIT_LABEL[e.split],
+      (pay ? [{ from: e.from, to: e.to, amount: e.amount }] : expenseDebts(e))
+        .map((d) => `${nameOf(d.from)} ${pay ? "paid" : "owes"} ${nameOf(d.to)} ${rupees(d.amount)}`)
+        .join("; ")]);
+  }
+  downloadCsv(`split-history-${today()}.csv`, rows);
+}
+
+// Settle up page button: follows the filters you picked
+function exportSettleCsv() {
+  if (!loaded) return toast("Still loading, try again in a moment.");
+  const filter = filterOf("s");
+  const all = settlements(entries, IDS);
+  const rows = [
+    ["Person", "To get", "To pay", "Net"],
+    ...netBalances(all, filter.who).map((n) => [n.name, rupees(n.gets), rupees(n.pays), rupees(n.net)]),
+    [],
+    ["From", "To", "Pending amount"],
+    ...all.filter((s) => debtMatches(s, filter))
+      .map((s) => [nameOf(s.from), nameOf(s.to), rupees(s.amount)]),
+  ];
+  const suffix = filter.who ? `-${nameOf(filter.who)}-${filter.view}` : "";
+  downloadCsv(`settle-up${suffix}-${today()}.csv`, rows);
+}
+
+setupFilter("h", renderHistory);
+setupFilter("s", renderSettle);
+$("s-export").onclick = exportSettleCsv;
 
 function showPage() {
   const page = PAGES.includes(location.hash.slice(1)) ? location.hash.slice(1) : "add";
