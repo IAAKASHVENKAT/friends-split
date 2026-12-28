@@ -7,7 +7,12 @@
   <link rel="icon" type="image/png" sizes="512x512" href="favicon.png?v=1">
   <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=1">
   <title>Bills Split</title>
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=2">
+  <script>
+    /* Runs before the page is drawn, so there is no white flash */
+    let saved; try { saved = localStorage.getItem("theme"); } catch {}
+    document.documentElement.dataset.theme = saved || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  </script>
 </head>
 <body>
   <header>
@@ -15,6 +20,7 @@
       <h1>Bills Split</h1>
       <span id="status" class="status">Loading…</span>
       <button id="share" type="button" class="ghost" hidden>Copy link</button>
+      <button id="theme" type="button" class="ghost"></button>
     </div>
     <nav id="tabs" hidden>
       <a href="#add">Add</a>
@@ -134,6 +140,16 @@
   </dialog>
 
   <div id="toast" role="status" hidden></div>
+  <script>
+    const root = document.documentElement, themeButton = document.getElementById("theme");
+    const label = () => themeButton.textContent = root.dataset.theme === "dark" ? "☀️ Light" : "🌙 Dark";
+    themeButton.onclick = () => {
+      root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark";
+      try { localStorage.setItem("theme", root.dataset.theme); } catch {}
+      label();
+    };
+    label();
+  </script>
   <script type="module" src="app.js"></script>
 </body>
 </html>
