@@ -132,7 +132,7 @@ function addRow(row = {}) {
     el("label", {}, "Who pays", from),
     el("label", {}, "To whom", to),
     el("label", {}, "₹", amount),
-    button("✕", () => { node.remove(); renderPreview(); }, "ghost danger")
+    button("×", () => { node.remove(); renderPreview(); }, "ghost danger")
   );
   node.lastChild.ariaLabel = "Remove row";
   $("custom-rows").append(node);
@@ -451,7 +451,7 @@ function renderSuggestion() {
   if (!s) return box.replaceChildren();
   const [from, via, to] = [s.from, s.via, s.to].map(nameOf);
   box.replaceChildren(
-    el("b", { textContent: "💡 Suggestion: fewer payments" }),
+    el("b", { textContent: "Suggestion: fewer payments" }),
     el("p", { textContent:
       `${from} owes ${via}, and ${via} owes ${to}. Instead, ${from} can pay ${money(s.amount)} straight to ${to}.` }),
     el("div", { className: "actions" },
