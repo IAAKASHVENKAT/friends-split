@@ -7,7 +7,7 @@
   <link rel="icon" type="image/png" sizes="512x512" href="favicon.png?v=1">
   <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=1">
   <title>Bills Split</title>
-  <link rel="stylesheet" href="styles.css?v=3">
+  <link rel="stylesheet" href="styles.css?v=4">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Quicksand:wght@500;700&display=swap">
   <script>
     /* Runs before the page is drawn, so there is no white flash */
@@ -22,9 +22,9 @@
       <span id="status" class="status">Loading…</span>
       <button id="share" type="button" class="ghost" hidden>Copy link</button>
       <select id="theme" aria-label="Theme">
-        <option value="light">☀️ Light</option>
-        <option value="dark">🌙 Dark</option>
-        <option value="hamsika">🎀 Hamsika</option>
+        <option value="light">Light</option>
+        <option value="dark">Dark</option>
+        <option value="hamsika">Hamsika</option>
       </select>
     </div>
     <nav id="tabs" hidden>
@@ -162,13 +162,11 @@
       try { localStorage.setItem("theme", root.dataset.theme); } catch {}
     };
 
-    /* Hamsika theme: floating hearts, and a little burst on every button tap */
-    const CUTE = ["💗", "🎀", "✨", "🌸", "💖", "🦋"];
+    /* Hamsika theme: floating bubbles, and a little burst on every button tap */
     const floaties = document.getElementById("floaties");
     for (let i = 0; i < 14; i++) {
       const s = document.createElement("span");
-      s.textContent = CUTE[i % CUTE.length];
-      s.style.cssText = `left:${(i * 7.1 + 2) % 96}%; animation-duration:${11 + (i % 5) * 3}s; animation-delay:-${i * 1.7}s; font-size:${14 + (i % 4) * 5}px`;
+      s.style.cssText = `left:${(i * 7.1 + 2) % 96}%; animation-duration:${11 + (i % 5) * 3}s; animation-delay:-${i * 1.7}s; width:${10 + (i % 4) * 7}px; height:${10 + (i % 4) * 7}px`;
       floaties.append(s);
     }
     document.addEventListener("click", (e) => {
@@ -176,15 +174,14 @@
       for (let i = 0; i < 7; i++) {
         const s = document.createElement("span");
         s.className = "burst";
-        s.textContent = CUTE[i % CUTE.length];
         const angle = (i / 7) * 2 * Math.PI;
         s.style.cssText = `left:${e.clientX}px; top:${e.clientY}px; --x:${Math.cos(angle) * 55}px; --y:${Math.sin(angle) * 55}px`;
-        /* an open dialog sits above the page, so the hearts go inside it */
+        /* an open dialog sits above the page, so the bubbles go inside it */
         (e.target.closest("dialog[open]") || document.body).append(s);
         setTimeout(() => s.remove(), 700);
       }
     });
   </script>
-  <script type="module" src="app.js?v=3"></script>
+  <script type="module" src="app.js?v=4"></script>
 </body>
 </html>
