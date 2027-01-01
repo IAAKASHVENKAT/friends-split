@@ -355,7 +355,6 @@ function renderHistory() {
   const filter = filterOf("h");
   const { who, view } = filter;
   const oneSide = view !== "all"; // "should be paid to" or "has to pay"
-  let total = 0;
   let billTotal = 0;
   const items = [];
   const category = $("h-cat").value;
@@ -373,7 +372,6 @@ function renderHistory() {
     } else if (who && !involves(e, who)) continue;
 
     const share = debts.reduce((sum, d) => sum + d.amount, 0);
-    total += share;
     if (!isPay) billTotal += e.amount;
     const heading = e.via ? `${nameOf(e.from)} now pays ${nameOf(e.to)} directly`
       : isPay ? `${nameOf(e.from)} paid ${nameOf(e.to)}` : e.title;
@@ -401,10 +399,8 @@ function renderHistory() {
         }, "ghost small danger"))));
   }
 
-  $("h-total").textContent = !loaded ? "" : !oneSide
-    ? (query || category ? `${items.length} found · expenses add up to ${money(billTotal)}` : "")
-    : (view === "receive" ? `Total to be paid to ${nameOf(who)}: ` : `Total ${nameOf(who)} has to pay: `) +
-    `${money(total)} (from expenses, before paybacks. See Settle up for what is still pending.)`;
+  $("h-total").textContent = loaded && !oneSide && (query || category)
+    ? `${items.length} found · expenses add up to ${money(billTotal)}` : "";
   $("history").replaceChildren(...(items.length ? items : [emptyItem("No matching transactions.")]));
 }
 
