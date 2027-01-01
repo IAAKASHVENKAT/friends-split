@@ -30,29 +30,44 @@ const grid = (ids) =>
  */
 export function buildMatrices(entries, ids) {
   const owed = grid(ids);
-  const paidPairs = new Set(); // pairs that have had a payback
+  const paidPairs = new Set(); // pairs that have had a payback or a shortcut
   const pairKey = (a, b) => [a, b].sort().join("|");
   const known = (d) => ids.includes(d.from) && ids.includes(d.to) && d.from !== d.to;
   // Go through everything in the order it was added
   const oldestFirst = [...entries].sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
 
+  // After a payback, if both sides cancel out, the pair is settled: show 0.
+  const tidy = (a, b) => {
+    if (paidPairs.has(pairKey(a, b)) && owed[a][b] === owed[b][a]) owed[a][b] = owed[b][a] = 0;
+  };
+  const addDebt = ({ from, to, amount }) => {
+    if (!known({ from, to })) return;
+    owed[from][to] += amount;
+    tidy(from, to);
+  };
+  const addPayment = ({ from, to, amount }) => {
+    if (!known({ from, to })) return;
+    // Reduce what "from" owes. Anything extra is now owed back to them.
+    const used = Math.min(amount, owed[from][to]);
+    owed[from][to] -= used;
+    owed[to][from] += amount - used;
+    paidPairs.add(pairKey(from, to));
+    tidy(from, to);
+  };
+
   for (const e of oldestFirst) {
-    const isPayment = e.type === "payment";
-    for (const d of (isPayment ? [e] : expenseDebts(e)).filter(known)) {
-      const { from, to, amount } = d;
-      if (isPayment) {
-        // Reduce what "from" owes. Anything extra is now owed back to them.
-        const used = Math.min(amount, owed[from][to]);
-        owed[from][to] -= used;
-        owed[to][from] += amount - used;
-        paidPairs.add(pairKey(from, to));
-      } else {
-        owed[from][to] += amount;
-      }
-      // After a payback, if both sides cancel out, the pair is settled: show 0.
-      if (paidPairs.has(pairKey(from, to)) && owed[from][to] === owed[to][from]) {
-        owed[from][to] = owed[to][from] = 0;
-      }
+    if (e.type !== "payment") {
+      expenseDebts(e).forEach(addDebt);
+    } else if (e.via) {
+      // Shortcut: "from" stops owing "via", "via" stops owing "to",
+      // and "from" owes "to" instead.
+      const { from, via, to, amount } = e;
+      addPayment({ from, to: via, amount });
+      addPayment({ from: via, to, amount });
+      if (from !== to) paidPairs.add(pairKey(from, to));
+      addDebt({ from, to, amount });
+    } else {
+      addPayment(e);
     }
   }
   return { owed };
@@ -77,4 +92,39 @@ export function settlements(entries, ids) {
     }
   }
   return out.sort((a, b) => ids.indexOf(a.to) - ids.indexOf(b.to));
+}
+
+/** Chains like A → B → C, where A could pay C directly. Biggest first. */
+export function suggestShortcuts(entries, ids) {
+  const pending = settlements(entries, ids);
+  return pending
+    .flatMap((first) => pending
+      .filter((second) => second.from === first.to && second.to !== first.from)
+      .map((second) => ({
+        from: first.from, via: first.to, to: second.to,
+        amount: Math.min(first.amount, second.amount),
+      })))
+    .sort((a, b) => b.amount - a.amount);
+}
+
+/** Totals for one category: what each person paid, and what it really cost them. */
+export function categorySummary(entries, ids) {
+  const paid = Object.fromEntries(ids.map((id) => [id, 0]));
+  const cost = { ...paid };
+  let total = 0;
+  for (const e of entries.filter((x) => x.type !== "payment")) {
+    total += e.amount;
+    paid[e.paidBy] += e.amount;
+    cost[e.paidBy] += e.amount;
+    for (const d of expenseDebts(e)) {
+      cost[d.from] += d.amount;
+      cost[d.to] -= d.amount;
+    }
+  }
+  const count = ids.filter((id) => cost[id] > 0).length;
+  return {
+    total, count,
+    average: count ? Math.round(total / count) : 0,
+    people: ids.map((id) => ({ id, paid: paid[id], cost: cost[id] })),
+  };
 }
