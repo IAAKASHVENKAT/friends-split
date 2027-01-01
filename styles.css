@@ -96,9 +96,6 @@ td.minus { color:var(--bad); font-weight:700; }
 [data-theme="hamsika"] body { font-family:Quicksand, ui-rounded, system-ui, sans-serif; font-weight:500;
   background:linear-gradient(135deg, #ffe3f1, #f6e6ff, #ffe9e4, #ffd9ec); background-size:300% 300%; background-attachment:fixed; animation:drift 14s ease infinite; }
 [data-theme="hamsika"] header { background:linear-gradient(90deg, #ffd3e8, #fff0f8, #f3dcff); }
-[data-theme="hamsika"] h1::before { content:"🎀 "; }
-[data-theme="hamsika"] h1::after { content:" 💖"; display:inline-block; animation:beat 1.3s ease-in-out infinite; }
-[data-theme="hamsika"] h2::after { content:" ✨"; display:inline-block; animation:twinkle 1.8s ease-in-out infinite; }
 [data-theme="hamsika"] .card { border-radius:24px; border-width:2px; box-shadow:0 10px 30px #e0408a26; animation:pop .45s cubic-bezier(.2,1.4,.4,1); }
 [data-theme="hamsika"] input, [data-theme="hamsika"] select, [data-theme="hamsika"] .options label { border-radius:16px; }
 [data-theme="hamsika"] button { border-radius:99px; transition:transform .2s, box-shadow .2s; }
@@ -108,10 +105,9 @@ td.minus { color:var(--bad); font-weight:700; }
 [data-theme="hamsika"] .list li { border-top:2px dotted var(--line); }
 [data-theme="hamsika"] #floaties { display:block; position:fixed; inset:0; overflow:hidden; pointer-events:none; z-index:1; }
 #floaties span { position:absolute; bottom:-40px; opacity:.4; animation:float linear infinite; }
-.burst { position:fixed; z-index:10; pointer-events:none; animation:burst .7s ease-out forwards; }
+#floaties span, .burst { border-radius:50%; background:#ff7ab8; }
+.burst { width:10px; height:10px; position:fixed; z-index:10; pointer-events:none; animation:burst .7s ease-out forwards; }
 @keyframes drift { 50% { background-position:100% 100%; } }
-@keyframes beat { 50% { transform:scale(1.3); } }
-@keyframes twinkle { 50% { opacity:.35; transform:rotate(20deg) scale(.8); } }
 @keyframes pop { from { opacity:0; transform:translateY(14px) scale(.96); } }
 @keyframes float { to { transform:translateY(-110vh) rotate(40deg); } }
 @keyframes burst { from { transform:translate(-50%,-50%) scale(.6); } to { transform:translate(calc(-50% + var(--x)), calc(-50% + var(--y))) scale(1.2); opacity:0; } }
