@@ -7,7 +7,8 @@
   <link rel="icon" type="image/png" sizes="512x512" href="favicon.png?v=1">
   <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=1">
   <title>Bills Split</title>
-  <link rel="stylesheet" href="styles.css?v=2">
+  <link rel="stylesheet" href="styles.css?v=3">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Quicksand:wght@500;700&display=swap">
   <script>
     /* Runs before the page is drawn, so there is no white flash */
     let saved; try { saved = localStorage.getItem("theme"); } catch {}
@@ -20,7 +21,11 @@
       <h1>Bills Split</h1>
       <span id="status" class="status">Loading…</span>
       <button id="share" type="button" class="ghost" hidden>Copy link</button>
-      <button id="theme" type="button" class="ghost"></button>
+      <select id="theme" aria-label="Theme">
+        <option value="light">☀️ Light</option>
+        <option value="dark">🌙 Dark</option>
+        <option value="hamsika">🎀 Hamsika</option>
+      </select>
     </div>
     <nav id="tabs" hidden>
       <a href="#add">Add</a>
@@ -55,6 +60,10 @@
           </label>
         </div>
         <label>Paid by <select id="f-paidby"></select></label>
+        <label>Category (optional) <select id="f-cat"></select></label>
+        <label id="f-cat-new-box" hidden>New category name
+          <input id="f-cat-new" maxlength="40" placeholder="e.g. Udaipur 2026" autocomplete="off">
+        </label>
 
         <fieldset>
           <legend>Split details</legend>
@@ -89,10 +98,13 @@
 
     <section id="page-history" class="page card" hidden>
       <div class="head"><h2>History</h2><button id="export" type="button" class="ghost">Download CSV</button></div>
+      <label>Search <input id="h-search" type="search" placeholder="Name, place, amount or date" autocomplete="off"></label>
+      <label>Category <select id="h-cat"></select></label>
       <div class="two">
         <label>Person <select id="h-person"></select></label>
         <label>Show <select id="h-view"></select></label>
       </div>
+      <div id="h-summary" hidden></div>
       <div id="h-total" class="preview"></div>
       <ul id="history" class="list"></ul>
     </section>
@@ -109,6 +121,7 @@
         <label>Person <select id="s-person"></select></label>
         <label>Show <select id="s-view"></select></label>
       </div>
+      <div id="suggest" class="suggest" hidden></div>
       <h3>Net balance</h3>
       <p class="hint">Plus means the person will get money. Minus means they have to pay.</p>
       <div class="scroll"><table id="net"></table></div>
@@ -140,16 +153,38 @@
   </dialog>
 
   <div id="toast" role="status" hidden></div>
+  <div id="floaties" aria-hidden="true"></div>
   <script>
-    const root = document.documentElement, themeButton = document.getElementById("theme");
-    const label = () => themeButton.textContent = root.dataset.theme === "dark" ? "☀️ Light" : "🌙 Dark";
-    themeButton.onclick = () => {
-      root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark";
+    const root = document.documentElement, themeSelect = document.getElementById("theme");
+    themeSelect.value = root.dataset.theme;
+    themeSelect.onchange = () => {
+      root.dataset.theme = themeSelect.value;
       try { localStorage.setItem("theme", root.dataset.theme); } catch {}
-      label();
     };
-    label();
+
+    /* Hamsika theme: floating hearts, and a little burst on every button tap */
+    const CUTE = ["💗", "🎀", "✨", "🌸", "💖", "🦋"];
+    const floaties = document.getElementById("floaties");
+    for (let i = 0; i < 14; i++) {
+      const s = document.createElement("span");
+      s.textContent = CUTE[i % CUTE.length];
+      s.style.cssText = `left:${(i * 7.1 + 2) % 96}%; animation-duration:${11 + (i % 5) * 3}s; animation-delay:-${i * 1.7}s; font-size:${14 + (i % 4) * 5}px`;
+      floaties.append(s);
+    }
+    document.addEventListener("click", (e) => {
+      if (root.dataset.theme !== "hamsika" || !e.clientX || !e.target.closest("button, nav a, .chips label")) return;
+      for (let i = 0; i < 7; i++) {
+        const s = document.createElement("span");
+        s.className = "burst";
+        s.textContent = CUTE[i % CUTE.length];
+        const angle = (i / 7) * 2 * Math.PI;
+        s.style.cssText = `left:${e.clientX}px; top:${e.clientY}px; --x:${Math.cos(angle) * 55}px; --y:${Math.sin(angle) * 55}px`;
+        /* an open dialog sits above the page, so the hearts go inside it */
+        (e.target.closest("dialog[open]") || document.body).append(s);
+        setTimeout(() => s.remove(), 700);
+      }
+    });
   </script>
-  <script type="module" src="app.js"></script>
+  <script type="module" src="app.js?v=3"></script>
 </body>
 </html>
