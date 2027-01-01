@@ -1,5 +1,5 @@
 import { PEOPLE, DEFAULT_SHARERS } from "./config.js";
-import { toPaise, expenseDebts, buildMatrices, settlements } from "./calc.js";
+import { toPaise, expenseDebts, buildMatrices, settlements, suggestShortcuts, categorySummary } from "./calc.js?v=3";
 import { createStore, isConfigured } from "./store.js";
 
 const $ = (id) => document.getElementById(id);
@@ -14,6 +14,9 @@ let loaded = false;
 let editingId = null;       // expense being edited
 let editingPayId = null;    // payment being edited
 const sharers = new Set(DEFAULT_SHARERS);
+const NEW_CAT = "__new__";
+const NO_CAT = "__none__";
+const skipped = new Set();  // suggestions answered with "Not now"
 
 const money = (paise) =>
   "₹" + (paise / 100).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -51,6 +54,38 @@ function save(promise, okText) {
     toast("Could not save: " + (err.code || err.message));
   });
 }
+
+/* ---------- Categories ---------- */
+// Most recently used first
+const categories = () => [...new Set(
+  entries.filter((e) => e.category)
+    .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
+    .map((e) => e.category))];
+
+function renderCategoryOptions() {
+  const add = $("f-cat");
+  const chosen = add.value;
+  const list = categories();
+  if (chosen && chosen !== NEW_CAT && !list.includes(chosen)) list.push(chosen);
+  add.replaceChildren(new Option("No category", ""), ...list.map((c) => new Option(c, c)),
+    new Option("+ New category…", NEW_CAT));
+  add.value = chosen;
+
+  const filter = $("h-cat");
+  const current = filter.value;
+  filter.replaceChildren(new Option("All categories", ""), ...categories().map((c) => new Option(c, c)),
+    new Option("Without a category", NO_CAT));
+  filter.value = [...filter.options].some((o) => o.value === current) ? current : "";
+}
+
+function formCategory() {
+  const value = $("f-cat").value;
+  if (value !== NEW_CAT) return value;
+  const typed = $("f-cat-new").value.trim();
+  // "udaipur 2026" and "Udaipur 2026" are the same category
+  return categories().find((c) => c.toLowerCase() === typed.toLowerCase()) || typed;
+}
+const showNewCategory = () => ($("f-cat-new-box").hidden = $("f-cat").value !== NEW_CAT);
 
 /* ---------- Add / edit expense ---------- */
 const peopleOptions = (select, value) => {
@@ -122,6 +157,7 @@ function readForm() {
     date: $("f-date").value,
     amount: toPaise($("f-amount").value),
     paidBy, split, people, custom,
+    category: formCategory(),
   };
 }
 
@@ -158,6 +194,8 @@ function resetForm() {
   $("expense-form").reset();
   $("f-paidby").value = payer;
   $("f-date").value = today();
+  $("f-cat").value = "";
+  showNewCategory();
   sharers.clear();
   DEFAULT_SHARERS.forEach((id) => sharers.add(id));
   $("custom-rows").replaceChildren();
@@ -176,6 +214,8 @@ function editExpense(e) {
   $("f-date").value = e.date;
   $("f-amount").value = e.amount / 100;
   $("f-paidby").value = e.paidBy;
+  renderCategoryOptions();
+  $("f-cat").value = e.category || "";
   document.querySelector(`input[name=split][value=${e.split}]`).checked = true;
   if (e.split === "custom") {
     $("custom-rows").replaceChildren();
@@ -269,19 +309,62 @@ const debtMatches = (d, { who, view }) =>
 
 const involves = (e, who) =>
   (e.type === "payment"
-    ? [e.from, e.to]
+    ? [e.from, e.to, e.via]
     : [e.paidBy, ...(e.people || []), ...expenseDebts(e).flatMap((d) => [d.from, d.to])]
   ).includes(who);
 
 /* ----- History ----- */
+// Every word typed in Search must be found somewhere in the transaction
+function matchesSearch(e, query) {
+  if (!query) return true;
+  const ids = e.type === "payment"
+    ? [e.from, e.via, e.to].filter(Boolean)
+    : [e.paidBy, ...(e.people || []), ...expenseDebts(e).flatMap((d) => [d.from, d.to])];
+  const niceDate = new Date(e.date + "T00:00").toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" });
+  const text = [e.title, e.category, e.date, niceDate, rupees(e.amount), money(e.amount),
+    ...ids.map(nameOf), e.type === "payment" ? (e.via ? "shortcut" : "payback") : ""].join(" ").toLowerCase();
+  return query.toLowerCase().split(/\s+/).filter(Boolean).every((word) => text.includes(word));
+}
+
+function renderCategorySummary(category) {
+  const box = $("h-summary");
+  box.hidden = !category || category === NO_CAT;
+  if (box.hidden) return;
+  const { total, count, average, people } = categorySummary(
+    entries.filter((e) => e.category === category), IDS);
+  const table = el("table", {},
+    el("tr", {}, ...["Person", "Paid", "Their cost", "Balance"].map((t) => el("th", { textContent: t }))),
+    ...people.filter((p) => p.paid || p.cost).map((p) => {
+      const diff = p.paid - p.cost;
+      return el("tr", {},
+        el("th", { textContent: nameOf(p.id) }),
+        el("td", { textContent: money(p.paid) }),
+        el("td", { textContent: money(p.cost) }),
+        el("td", { textContent: signed(diff), className: diff > 0 ? "plus" : diff < 0 ? "minus" : "zero" }));
+    }));
+  box.replaceChildren(
+    el("div", { className: "preview" },
+      el("div", {}, el("b", { textContent: `${category}: total ${money(total)}` })),
+      el("div", { textContent: `Average per person: ${money(average)} (${count} ${count === 1 ? "person" : "people"})` })),
+    el("div", { className: "scroll" }, table),
+    el("p", { className: "hint", textContent:
+      "Paid = money they spent. Their cost = their own share. Balance = paid minus cost, before paybacks. Covers the whole category, whatever else you filter." }));
+}
+
 function renderHistory() {
   const filter = filterOf("h");
   const { who, view } = filter;
   const oneSide = view !== "all"; // "should be paid to" or "has to pay"
   let total = 0;
+  let billTotal = 0;
   const items = [];
+  const category = $("h-cat").value;
+  const query = $("h-search").value.trim();
+  renderCategorySummary(category);
 
   for (const e of sorted()) {
+    if (category === NO_CAT ? e.category || e.type === "payment" : category && e.category !== category) continue;
+    if (!matchesSearch(e, query)) continue;
     const isPay = e.type === "payment";
     let debts = isPay ? [] : expenseDebts(e);
     if (oneSide) {
@@ -291,30 +374,36 @@ function renderHistory() {
 
     const share = debts.reduce((sum, d) => sum + d.amount, 0);
     total += share;
-    const heading = isPay ? `${nameOf(e.from)} paid ${nameOf(e.to)}` : e.title;
-    const detail = isPay
+    if (!isPay) billTotal += e.amount;
+    const heading = e.via ? `${nameOf(e.from)} now pays ${nameOf(e.to)} directly`
+      : isPay ? `${nameOf(e.from)} paid ${nameOf(e.to)}` : e.title;
+    const detail = e.via
+      ? `${e.date} · skips ${nameOf(e.via)} · no money moved yet`
+      : isPay
       ? [e.date, e.title].filter(Boolean).join(" · ")
       : `${e.date} · ${nameOf(e.paidBy)} paid · ${SPLIT_LABEL[e.split]}` +
         (oneSide ? ` · bill ${money(e.amount)}` : "");
     items.push(el("li", {},
       el("div", {},
         el("b", { textContent: heading }),
-        isPay ? el("span", { className: "tag", textContent: "Payback" }) : "",
+        isPay ? el("span", { className: "tag", textContent: e.via ? "Shortcut" : "Payback" }) : "",
+        e.category ? el("span", { className: "tag", textContent: e.category }) : "",
         el("small", { textContent: detail }),
         el("small", { textContent:
           debts.map((d) => `${nameOf(d.from)} → ${nameOf(d.to)} ${money(d.amount)}`).join(", ") })),
       el("div", { className: "side" },
         el("b", { textContent: money(oneSide ? share : e.amount) }),
-        button("Edit", () => (isPay ? openPayment(e) : editExpense(e))),
-        button("Delete", () => {
+        e.via ? "" : button("Edit", () => (isPay ? openPayment(e) : editExpense(e))),
+        button(e.via ? "Undo" : "Delete", () => {
           if (!confirm(`Delete "${heading}" (${money(e.amount)}) for everyone?`)) return;
           if (editingId === e.id) resetForm();
           save(store.remove(e.id), "Deleted");
         }, "ghost small danger"))));
   }
 
-  $("h-total").textContent = !oneSide || !loaded ? "" :
-    (view === "receive" ? `Total to be paid to ${nameOf(who)}: ` : `Total ${nameOf(who)} has to pay: `) +
+  $("h-total").textContent = !loaded ? "" : !oneSide
+    ? (query || category ? `${items.length} found · expenses add up to ${money(billTotal)}` : "")
+    : (view === "receive" ? `Total to be paid to ${nameOf(who)}: ` : `Total ${nameOf(who)} has to pay: `) +
     `${money(total)} (from expenses, before paybacks. See Settle up for what is still pending.)`;
   $("history").replaceChildren(...(items.length ? items : [emptyItem("No matching transactions.")]));
 }
@@ -347,7 +436,35 @@ function netBalances(list, who) {
 }
 const signed = (paise) => (paise > 0 ? "+" : paise < 0 ? "−" : "") + money(Math.abs(paise));
 
+const shortcutKey = (s) => [s.from, s.via, s.to, s.amount].join("|");
+
+function applyShortcut(s) {
+  // Check again, in case a friend changed something just now
+  const still = suggestShortcuts(entries, IDS).some((n) => shortcutKey(n) === shortcutKey(s));
+  if (!still) return toast("Balances just changed, check the new suggestion.");
+  save(store.add({
+    type: "payment", from: s.from, via: s.via, to: s.to, amount: s.amount,
+    date: today(), title: "", createdAt: Date.now(), updatedAt: Date.now(),
+  }), "Updated everywhere");
+}
+
+function renderSuggestion() {
+  const box = $("suggest");
+  const s = suggestShortcuts(entries, IDS).find((n) => !skipped.has(shortcutKey(n)));
+  box.hidden = !s;
+  if (!s) return box.replaceChildren();
+  const [from, via, to] = [s.from, s.via, s.to].map(nameOf);
+  box.replaceChildren(
+    el("b", { textContent: "💡 Suggestion: fewer payments" }),
+    el("p", { textContent:
+      `${from} owes ${via}, and ${via} owes ${to}. Instead, ${from} can pay ${money(s.amount)} straight to ${to}.` }),
+    el("div", { className: "actions" },
+      button("Yes, update it", () => applyShortcut(s), "small"),
+      button("Not now", () => { skipped.add(shortcutKey(s)); renderSuggestion(); })));
+}
+
 function renderSettle() {
+  renderSuggestion();
   const filter = filterOf("s");
   const all = settlements(entries, IDS);
 
@@ -381,7 +498,7 @@ function downloadCsv(filename, rows) {
     if (/^[=+\-@]/.test(s) && isNaN(s)) s = "'" + s;
     return `"${s.replaceAll('"', '""')}"`;
   };
-  const blob = new Blob(["﻿" + rows.map((r) => r.map(cell).join(",")).join("\n")], { type: "text/csv" });
+  const blob = new Blob(["" + rows.map((r) => r.map(cell).join(",")).join("\n")], { type: "text/csv" });
   const a = el("a", { href: URL.createObjectURL(blob), download: filename });
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
@@ -390,10 +507,15 @@ const rupees = (paise) => (paise / 100).toFixed(2);
 
 // History page button: full backup of every transaction
 function exportCsv() {
-  const rows = [["date", "type", "what", "amount", "paid by", "split", "who owes whom"]];
+  const rows = [["date", "type", "what", "category", "amount", "paid by", "split", "who owes whom"]];
   for (const e of sorted()) {
     const pay = e.type === "payment";
-    rows.push([e.date, e.type, e.title, rupees(e.amount), nameOf(pay ? e.from : e.paidBy),
+    if (e.via) {
+      rows.push([e.date, "shortcut", "", "", rupees(e.amount), "", "",
+        `${nameOf(e.from)} now pays ${nameOf(e.to)} directly, skipping ${nameOf(e.via)}`]);
+      continue;
+    }
+    rows.push([e.date, e.type, e.title, e.category || "", rupees(e.amount), nameOf(pay ? e.from : e.paidBy),
       pay ? "" : SPLIT_LABEL[e.split],
       (pay ? [{ from: e.from, to: e.to, amount: e.amount }] : expenseDebts(e))
         .map((d) => `${nameOf(d.from)} ${pay ? "paid" : "owes"} ${nameOf(d.to)} ${rupees(d.amount)}`)
@@ -420,6 +542,8 @@ function exportSettleCsv() {
 }
 
 setupFilter("h", renderHistory);
+$("h-search").oninput = renderHistory;
+$("h-cat").onchange = renderHistory;
 setupFilter("s", renderSettle);
 $("s-export").onclick = exportSettleCsv;
 
@@ -458,7 +582,9 @@ async function start() {
   }
 
   peopleOptions($("f-paidby"));
+  renderCategoryOptions();
   resetForm();
+  $("f-cat").onchange = () => { showNewCategory(); if ($("f-cat").value === NEW_CAT) $("f-cat-new").focus(); };
   $("expense-form").addEventListener("input", (event) => {
     if (event.target.type !== "checkbox") renderPreview();
   });
@@ -523,6 +649,7 @@ async function start() {
       if (isConfigured) {
         $("status").textContent = meta.pending ? "Saving…" : meta.offline ? "Connecting…" : "Synced";
       }
+      renderCategoryOptions();
       renderHistory();
       renderMatrix();
       renderSettle();
